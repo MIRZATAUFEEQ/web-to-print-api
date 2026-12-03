@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SupabaseClient, createClient } from "@supabase/supabase-js";
 import { assertSupabaseEnvPresent, env } from "../config/env";
 
 let anonClient: SupabaseClient | null = null;
@@ -21,6 +21,21 @@ export function getSupabaseAnonClient(): SupabaseClient {
     },
   });
   return anonClient;
+}
+
+/**
+ * Creates a fresh, stateless Supabase anon client per request for concurrent auth calls
+ * (`getUser`, `signInWithPassword`, `refreshSession`) so in-memory session state never leaks across requests.
+ */
+export function createSupabaseAnonAuthClient(): SupabaseClient {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = assertSupabaseEnvPresent(env);
+  return new SupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 /**

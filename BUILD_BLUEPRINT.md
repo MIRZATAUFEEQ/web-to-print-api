@@ -687,30 +687,30 @@ Update this section and `docs/progress-log.md` only after the corresponding `art
 
 | Feature | PRD section | Status | Evidence / notes |
 |---|---|---|---|
-| Six-division catalogue | §04 | Not started | |
-| Parameter-driven product configuration | §04 | Not started | |
-| Instant pricing | §02, §05 | Not started | |
-| Automatic volume discounts | §05 | Not started | |
-| VAT-inclusive checkout totals | §05 | Not started | |
-| PCI-compliant payment integration | §05 | Not started | |
-| Xero-ready export & accounting shape | §05, §14 | Not started | |
-| In-browser designer | §06 | Not started | |
-| Printable-zone constraints | §06 | Not started | |
-| Finished artwork uploads | §06 | Not started | |
-| Server PDF/PNG generation | §07 | Not started | |
-| CSV variable-data merge | §07 | Not started | |
-| Proof versioning and approval logs | §08 | Not started | |
-| Approval gate for production files | §08 | Not started | |
-| Authentication and customer accounts | §09 | Not started | |
+| Six-division catalogue | §04 | Done | 6 canonical divisions & 12 gallery items seeded (`npm run seed`), served via `GET /api/v1/divisions` & `GET /api/v1/gallery` (`tests/catalog.test.ts`), and rendered via equal-weight `/` Product Hub, `/divisions/[slug]`, and filterable `/gallery` + zoom modal (`tests/catalog-storefront.test.ts` + live Chrome `375px`/`1440px` pass) |
+| Parameter-driven product configuration | §04 | Done | 12 SKU-less products, 60 tiers, 6 templates, and 21 placeholder rules exposed via `/api/v1/products/:slug` (`tests/catalog.test.ts`) and configurable live on `/products/[slug]` & `/calculator` (`tests/pricing-configurator.test.ts` + live Chrome) |
+| Instant pricing | §02, §05 | Done | Authoritative server pricing (`POST /api/v1/pricing/calculate`, `tests/pricing.test.ts`) + `150ms` debounced `/calculator` & `/products/[slug]` UI displaying ex/inc VAT totals, Net/VAT breakdown, inline server errors, and mobile sticky price bar |
+| Automatic volume discounts | §05 | Done | Tier-floor discount calculation (`25+`, `100+`, `250+`, `1000+`), `next_tier` hints (`tests/pricing.test.ts`), and interactive unlock progress meter + clickable tiers verified live |
+| VAT-inclusive checkout totals | §05 | Done | `POST /api/v1/orders/checkout`, `GET /api/v1/orders/:id/invoice`, `/checkout` authoritative breakdown (`tabular-nums`), `/checkout/success`, `/checkout/cancel`, and printable `/orders/[id]/invoice` verified (`tests/checkout-webhook.test.ts` 5/5 + `tests/checkout-receipt.test.ts` 4/4 + live Chrome `375px`/`1440px`) |
+| PCI-compliant payment integration | §05 | Done | Transactional Stripe Checkout Session (`mode: 'payment'`) + raw-body HMAC `POST /api/v1/webhooks/stripe` (`payment_events` replay guard, `stage = 'proof'`, `v1` proof creation, 0 `production_files`) + frontend `/checkout` & live webhook-driven `UNPAID -> PAID` confirmation verified (`tests/checkout-webhook.test.ts` + live Chrome) |
+| Xero-ready export & accounting shape | §05, §14 | In Progress | `buildXeroSalesInvoicePayload` (`xero-payload.ts`) snapshots ACCREC Sales Invoice JSONB + account/tax codes onto `orders`/`order_items` (`tests/checkout-webhook.test.ts`); `/api/v1/admin/export/xero` CSV/JSON export in Step 8.1 |
+| In-browser designer | §06 | Done | Interactive `/designer` scaled millimetre SVG workspace (`designer-canvas.tsx`, `designer-inspector.tsx`, `proof-preview-modal.tsx`) + pure client-side `fitPlaceholderText`/`clampElementInsideSafeBounds` matching backend `fitting.service.ts`/`bounds-validator.ts`, saved design reload (`/designer?designId=...`), and finished artwork uploader verified (`tests/designer-studio.test.ts` 5/5 + live Chrome `375x812`/`1440x900`) |
+| Printable-zone constraints | §06 | Done | Pure `validateDesignerDocumentBounds` (`bounds-validator.ts`) enforces bleed/trim/`safe_margin_mm` rotated bounding boxes, required placeholders, and shrink-to-fit text limits (`tests/designer.test.ts` 11/11 passed) |
+| Finished artwork uploads | §06 | Done | `POST /api/v1/designs/upload-artwork` validates MIME + magic bytes + 50 MB limit for `PDF`/`SVG`/`AI`/`PNG`, sanitizes SVG (`<script>`, `<!DOCTYPE>`, `on*`, `<foreignObject>`, external refs), and stores privately in `artwork-uploads/{userId}/{uuid}.{ext}` (`tests/designer.test.ts`) |
+| Server PDF/PNG generation | §07 | Done | 100% server-side vector PDF (`pdfkit` + `svg-to-pdfkit`) and 300/600 DPI PNG (`@resvg/resvg-js`) generator (`src/modules/production/print-engine.service.ts`) with bundled `.ttf` assets (`assets/fonts/*.ttf`), Vercel runtime config (`vercel.json`), strict `orders/{OrderID}/{OrderID}_{division_slug}_{YYYYMMDD}_{Output}.{ext}` naming, `checksum_sha256`, and `assertProofApproved` (`tests/print-csv-engine.test.ts`) |
+| CSV variable-data merge | §07 | Done | `POST /api/v1/orders/:orderId/items/:itemId/csv` (`csv-merge.service.ts`) enforces RFC 4180 parsing (`csv-parse`), `=`, `+`, `-`, `@` formula sanitization, row-level `422` validation errors, `fitPlaceholderText` shrink/tracking per row, CSV-to-proof revision hook, and approved per-row PDF/PNG + `archiver` `batch.zip` (`tests/print-csv-engine.test.ts`) |
+| Proof versioning and approval logs | §08 | Done | `GET /api/v1/orders/:orderId/proofs`, `POST /proofs`, `request-changes`, `approve`, and `0005_proof_audit_actions.sql` maintain immutable `v1, v2...` proofs, short-lived signed URLs (`300s`), `proof_approval_logs` (`generated`, `changes_requested`, `approved`, `invalidated`), and post-approval edit invalidation (`tests/proof-gate.test.ts` 5/5 passed) |
+| Approval gate for production files | §08 | Done | Hard server-side gate (`src/modules/production/approval-gate.ts`: `getOrderApprovalGateStatus`, `assertProofApproved`) enforces `payment_status === 'paid'`, latest active proof `status === 'approved'`, and matching `proof_approval_logs` entry, throwing `409 PROOF_NOT_APPROVED` when unapproved or invalidated after edits (`tests/proof-gate.test.ts`) |
+| Authentication and customer accounts | §09 | Done | Backend auth (`/api/v1/auth/*`, `/api/v1/me`) & DB-resolved RBAC verified (`tests/auth-rbac.test.ts`); frontend `AuthProvider`, `HttpOnly` `/api/auth/session` BFF, Edge middleware, `/login`, `/signup`, `/forgot-password`, and `/dashboard`/`/admin` role guards verified (`tests/auth-shell.test.ts` + live HTTP E2E) |
 | One-click reorder | §09, §10 | Not started | |
 | Customer dashboard modules | §10 | Not started | |
 | Production dashboard and pipeline | §11 | Not started | |
 | Reports and analytics | §11 | Not started | |
 | Archive | §11 | Not started | |
-| Email notifications | §13 | Not started | |
-| Responsive mobile/desktop UI | §12–13 | Not started | |
-| New Vercel/Supabase deployment | §15 | Not started | |
-| Documentation and handover | §15 | Not started | |
+| Email notifications | §13 | In Progress | `EmailService` abstraction (`src/modules/notifications/email.service.ts`) implements all 6 triggers via Resend HTTP API + `ConsoleAndDbEmailTransport` + idempotent `notification_logs` persistence; `order_confirmed` & `proof_ready` verified on Stripe webhook (`tests/checkout-webhook.test.ts`), remaining triggers wired in Steps 6.1 & 8.1 |
+| Responsive mobile/desktop UI | §12–13 | In Progress | Storefront (`/`), `/divisions/[slug]`, `/gallery`, `/calculator`, `/products/[slug]`, `/designer`, `/checkout`, `/checkout/success`, `/checkout/cancel`, and `/orders/[id]/invoice` verified in live Chrome (`375x812` & `1440x900` with 0 horizontal overflow and 0 console/network errors); proofs/dashboard/admin views in Phases 6–8 |
+| New Vercel/Supabase deployment | §15 | In Progress | Phase 0.3 & 1.1 fresh Supabase project connected, 3 private buckets verified, and 0001–0004 schema + RLS applied cleanly; Vercel deployment scheduled in Phase 9 |
+| Documentation and handover | §15 | In Progress | Phase 0 & 1.1 audit, `docs/architecture-decisions.md`, `docs/decisions.md`, `docs/prd-traceability.md`, `docs/progress-log.md`, and repo `README.md` updated |
 
 ---
 
