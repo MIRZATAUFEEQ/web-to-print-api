@@ -93,7 +93,7 @@ function formatUtcDateCompact(date = new Date()): string {
   return `${year}${month}${day}`;
 }
 
-function generateDocumentNumbers(): {
+export function generateOrderDocumentNumbers(): {
   orderNumber: string;
   invoiceNumber: string;
   dateCompact: string;
@@ -107,7 +107,7 @@ function generateDocumentNumbers(): {
   };
 }
 
-function assertCustomerOrderAccess(
+export function assertCustomerOrderAccess(
   user: AuthenticatedUser,
   record: { customer_id: string; organization_id: string | null }
 ): void {
@@ -127,7 +127,7 @@ function assertCustomerOrderAccess(
   );
 }
 
-async function createCheckoutSession(params: {
+export async function createStripeCheckoutSession(params: {
   orderId: string;
   orderNumber: string;
   invoiceNumber: string;
@@ -387,7 +387,7 @@ export async function createCheckoutOrder(
   }
 
   const { pricing } = pricingResult;
-  const { orderNumber, invoiceNumber } = generateDocumentNumbers();
+  const { orderNumber, invoiceNumber } = generateOrderDocumentNumbers();
   const nowIso = new Date().toISOString();
   const contactName =
     input.billing_name ?? profileRes.data.full_name ?? user.email;
@@ -473,7 +473,7 @@ export async function createCheckoutOrder(
 
   let stripeSession: { id: string; url: string };
   try {
-    stripeSession = await createCheckoutSession({
+    stripeSession = await createStripeCheckoutSession({
       orderId: insertedOrder.id,
       orderNumber,
       invoiceNumber,

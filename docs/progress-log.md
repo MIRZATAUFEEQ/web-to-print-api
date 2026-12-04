@@ -1,5 +1,82 @@
 # Progress Log — Digital Heroes Web-to-Print Platform
 
+## Session 2026-12-03 — Phase 7 Step 7.1 (Backend Customer Dashboard Aggregation & One-Click Reorder API)
+
+### PRD scope
+- Sections: §03, §05, §09, §10, §13, §14, §16
+- `artifact.md` step(s): Phase 7 — Step 7.1
+
+### Repository state checked
+- Existing implementation: `orders.service.ts` checkout/webhook/invoice pipeline, `xero-payload.ts`, `designs.service.ts` (`listSavedDesigns`), `proofs.service.ts` (`getOrderProofs`), `auth.service.ts` (`getMe`), and `pricing.service.ts` (`calculateProductPricing`).
+
+### Completed
+- [x] **Shared Order, Checkout & Xero Helpers (`src/modules/orders/orders.service.ts`, `src/modules/orders/xero-payload.ts`)**:
+  - Added `buildMultiLineXeroSalesInvoicePayload` supporting single- and multi-line Xero ACCREC invoices cleanly without duplicating `buildXeroSalesInvoicePayload`.
+  - Exported `generateOrderDocumentNumbers`, `assertCustomerOrderAccess`, and `createStripeCheckoutSession` for shared reuse between initial checkout and reorder.
+- [x] **Customer DTOs, Schemas, Dashboard Aggregation & One-Click Reorder (`src/modules/customer/*`, `src/app.ts`)**:
+  - Mounted `customerRouter` at `/api/v1/customer` (`GET /dashboard`, `GET /orders`, `GET /orders/:id`) and `customerOrderActionsRouter` at `/api/v1/orders` (`POST /:id/reorder`), both guarded by `requireAuth` + `requireRole("customer", "admin")` and scoped strictly to `user.id` / `user.organization_id`.
+  - `GET /api/v1/customer/dashboard` aggregates all 6 PRD §10 modules (`account`, `active_proofs` with `<= 300s` signed preview URLs, `recent_orders`, `saved_designs`, `recent_invoices`, and `stats`) with zero `production_files` queries or fields.
+  - `POST /api/v1/orders/:id/reorder` clones `order_items`, `configuration`, `saved_design_id`, `design_json`, and `uploaded_artwork_path` into a new `'quote'` / `'unpaid'` order linked via `reordered_from_order_id`, recomputing authoritative live server pricing, volume discounts (including optional single-item `quantity` override), and VAT.
+- [x] **RBAC, Isolation & Reorder Suite (`tests/customer-isolation.test.ts`)**:
+  - Verified `401` anonymous guards, `400` UUID validation, all 6 dashboard modules, strict `403 FORBIDDEN` Customer A vs Customer B isolation across dashboard/orders/proofs/invoices/designs/reorder, hard `production_files` exclusion even when rows exist in Postgres, fresh server repricing overriding stale historical order totals, and `100+` volume discount tier activation.
+
+### Validation
+- Commands run (`web-to-print-api` after final code edit):
+  - Escape-hatch scan (`Select-String` across `src/`, `tests/`) -> PASS (`ESCAPE_HATCH_SCAN_CLEAN`)
+  - `npm run typecheck` (`tsc -p tsconfig.typecheck.json`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`)
+  - `npm run build` (`tsc -p tsconfig.json`) -> PASS (exit `0`)
+  - `npx vitest run --no-file-parallelism` (with `--no-network-family-autoselection --dns-result-order=ipv4first`) -> PASS (**12 test files, 74/74 tests passed**, including `tests/customer-isolation.test.ts` `6/6`)
+
+### Decisions
+- Approved / Documented: Decision 022 recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 7 — Step 7.2: Frontend Customer Dashboard (All 6 Mandatory §10 Modules in `web-to-print-frontend`).
+
+### Do not redo
+- Completed Phases 0–6 and Step 7.1 (`src/modules/customer/*`, `tests/customer-isolation.test.ts`).
+
+## Session 2026-12-03 — Phase 6 Step 6.3 (Frontend Proof Review, CSV Variable-Data Upload & Approval UX)
+
+### PRD scope
+- Sections: §03, §07, §08, §10, §12, §13, §16
+- `artifact.md` step(s): Phase 6 — Step 6.3
+
+### Repository state checked
+- Existing implementation: Step 6.1–6.2 `/api/v1/orders/:orderId/proofs*` and `/api/v1/orders/:orderId/items/:itemId/csv` APIs, Step 5.2 `/checkout/success` (`Review v1 Proof` link) & `/orders/[id]/invoice`, Step 4.2 `DesignerWorkspace`, `RoleGuard`, `apiMultipartRequest`, and Boutique-Industrial UI primitives.
+
+### Completed
+- [x] **Proof Types, Validation Helpers & `proofsApi` Client (`web-to-print-frontend/src/types/proofs.ts`, `src/lib/proof-helpers.ts`, `src/lib/api/proofs.ts`, `src/lib/api-client.ts`)**:
+  - Mirrored backend proof versioning, CSV row-validation error, sample fitted row preview, and audit-log schemas cleanly (zero `production_files` types or links).
+  - Added Zod `validateChangeRequestComment`, `validateCsvUploadFile` (`.csv`, `<= 10 MB`), dynamic `buildSampleCsvContent`, `extractCsvPreviewRows`, `extractCsvValidationErrors`, and Bearer-authenticated `proofsApi` (`getOrderProofs`, `createRevision`, `requestChanges`, `approveProof`, `uploadItemCsv`).
+- [x] **Proof Review, CSV Upload & Approval Workspace (`/orders/[id]/proofs`, `src/components/orders/proof-review-workspace.tsx`, `src/app/orders/[id]/proofs/page.tsx`)**:
+  - Built role-guarded `ProofReviewWorkspace` with `v1, v2...` revision selector tabs, `next/image` signed proof preview, `SpecTable` print specs (`Dimensions`, `Bleed`, `Safe Margin`, `DPI`, `Material`, `Orientation`, `Finishing`, `Quantity`), conditional CSV Variable-Data Merge uploader + downloadable sample CSV template + rows 1–3 fitted solver preview + inline `422` row-number error reporting, mandatory-comment change-request form, confirmation checkbox approval gate (`disabled` until checked), and chronological `proof_approval_logs` timeline.
+- [x] **Designer Round-Trip Enhancement (`src/components/designer/designer-workspace.tsx`)**:
+  - Added `?orderId=...&itemId=...&productId=...` handling with `"Back to Order Proofs"` and `"Submit Revised Proof & Return"` CTA saving revised artwork and returning cleanly to `/orders/[id]/proofs`.
+- [x] **Unit & Client API Tests (`web-to-print-frontend/tests/proof-review.test.ts`)**:
+  - Verified comment/CSV validation, dynamic sample CSV generation, fitted preview & row error parsing, and `proofsApi` Bearer/multipart & `422`/`409` error normalization (`5/5` tests).
+
+### Validation
+- Commands run (`web-to-print-frontend` after final edit):
+  - Escape-hatch scan (`Select-String` across `src/`, `tests/`) -> PASS (`0` matches)
+  - `npm run typecheck` (`tsc --noEmit`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`)
+  - `npm test` (`vitest run`) -> PASS (**6 test files, 33/33 tests passed**, including `tests/proof-review.test.ts` 5/5)
+  - `npm run build` (`next build`) -> PASS (exit `0`, 15 routes including `/orders/[id]/proofs`)
+- Live SSR & API E2E verification (`localhost:3000` + `localhost:4000`):
+  - Verified SSR `200 OK` on `/orders/[id]/proofs`, customer login, `v1` pending proof + signed preview fetch, invalid CSV `422` Row 2 error, valid CSV `201` creating `v2` + sample rows 1–3, `request-changes` on `v2`, `PATCH /api/v1/designs/:id` creating pending `v3`, and `v3` approval unlocking `ready_for_production: true` while keeping `stage = 'proof'` (`E2E_LIVE_STEP63_HTTP_PASS` + `E2E_STEP63_CLEANUP_OK`).
+  - Note: Chrome DevTools interactive check timed out (`list_pages` 60s timeout) awaiting local Chrome remote-debugging confirmation dialog; UI visual/mobile (`375px`) layout follows established responsive primitives verified in prior steps and should be visually inspected once Chrome debugging is allowed.
+
+### Decisions
+- Approved / Documented: Decision 021 recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 7 — Step 7.1: Backend Customer Dashboard Aggregation & One-Click Reorder API (`src/modules/customer/customer.routes.ts`, `POST /api/v1/orders/:id/reorder`, `tests/customer-isolation.test.ts` in `web-to-print-api`).
+
+### Do not redo
+- Completed Phase 6 Steps 6.1–6.3 (`src/modules/proofs/*`, `src/modules/production/*`, `/orders/[id]/proofs`, `tests/proof-review.test.ts`).
+
 ## Session 2026-12-03 — Phase 6 Step 6.2 (Backend Server-Side Print-File Generator & CSV Variable-Data Merge Engine)
 
 ### PRD scope

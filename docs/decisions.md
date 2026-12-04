@@ -138,8 +138,18 @@ All locked §FIN resolutions live in [`docs/architecture-decisions.md`](./archit
   4. Persist sanitized CSV payloads under `${order.customer_id}/csv/...` inside `artwork-uploads` so `0004_rls_policies.sql` folder ownership rules stay valid while linking immutable `csv_upload_path` and `csv_preview_rows` onto the newly generated pending proof revision snapshot.
 - **Rationale:** Eliminates OS font drift on Vercel/Linux serverless containers, keeps batch upload latencies well inside serverless duration caps, avoids silent corruption of invalid variable-data rows, and satisfies both `0004` storage RLS and PRD §07 naming/integrity rules.
 
+## Decision 021 — Client Division Capability Lookup & Designer Proof-Revision Round-Trip (2026-12-03)
+- **Context:** Step 6.3 renders `/orders/[id]/proofs` with conditional CSV variable-data upload/template download per division and supports *"Edit & Submit v(n+1)"* reopening `/designer` cleanly without duplicating proof revisions on backend `PATCH /api/v1/designs/:id`.
+- **Decision:**
+  1. Resolve `supports_csv_merge` and `variable_text` placeholder keys on `/orders/[id]/proofs` by combining `proofsApi.getOrderProofs` with public `catalogApi.listDivisions` / `catalogApi.getProductBySlug`, keeping zero backend API contract changes necessary while dynamically generating accurate RFC 4180 sample `.csv` templates per product.
+  2. When `/designer` is opened with `?designId=...&orderId=...&itemId=...`, preserve `orderId` and `itemId` across `router.replace` updates and display a contextual `"Submit Revised Proof & Return"` CTA: if editing an already-linked `saved_design_id`, rely solely on `designerApi.updateDesign` (which triggers automatic backend `invalidateProofsForUpdatedDesign` creating `v(n+1)`); only call `proofsApi.createRevision` explicitly when an order item previously had no `saved_design_id`.
+- **Rationale:** Prevents double-creating proof revisions (`v2` + `v3`) from a single designer save while giving customers a seamless 1-click return path from design edits straight back to the approval gate.
 
-
-
-
+## Decision 022 — Shared Reorder Repricing, Snapshot Artwork Precedence & Multi-Line Xero Invoices (2026-12-03)
+- **Context:** Step 7.1 implements `GET /api/v1/customer/dashboard`, `GET /api/v1/customer/orders*`, and One-Click Reorder (`POST /api/v1/orders/:id/reorder`) requiring fresh authoritative server pricing (even when product pricing rules, tier discounts, or `app_settings.vat_rate` change after the source order) and optional single-item quantity tweaks for repeat event jobs without duplicating checkout or Xero logic.
+- **Decision:**
+  1. Export shared helpers (`generateOrderDocumentNumbers`, `assertCustomerOrderAccess`, `createStripeCheckoutSession`, and `buildMultiLineXeroSalesInvoicePayload`) from `orders.service.ts` / `xero-payload.ts` so initial checkout and one-click reorder execute identical Stripe `mode: 'payment'` and Xero ACCREC integer-penny math.
+  2. When cloning source `order_items` in `reorderOrder`, prefer each order item's frozen configuration snapshot (`design_json`, `uploaded_artwork_path`) before falling back to `saved_designs` metadata, strip historic financial totals, recalculate authoritative pricing via `calculateProductPricing`, set `has_csv_variable_data: false` (since new repeat events provide fresh rosters via Step 6.2/6.3), link `reordered_from_order_id`, and allow an optional validated `quantity` override on single-item reorders.
+  3. On Windows Node 24+ integration test runs against remote Supabase HTTPS endpoints, running Vitest sequentially with `--no-file-parallelism` and `NODE_OPTIONS="--no-network-family-autoselection --dns-result-order=ipv4first"` prevents local Happy Eyeballs IPv6 TLS stalls and concurrent worker saturation.
+- **Rationale:** Guarantees repeat orders reproduce past job artwork even if `saved_designs` rows are modified or deleted later, prevents stale historical prices from leaking onto reorders, keeps `production_files` completely invisible across all customer APIs, and ensures zero code duplication between checkout and reorder.
 

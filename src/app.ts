@@ -12,6 +12,10 @@ import {
   galleryRouter,
   productsRouter,
 } from "./modules/catalog/catalog.routes";
+import {
+  customerOrderActionsRouter,
+  customerRouter,
+} from "./modules/customer/customer.routes";
 import { pricingRouter } from "./modules/pricing/pricing.routes";
 import { designsRouter } from "./modules/designer/designs.routes";
 import { ordersRouter } from "./modules/orders/orders.routes";
@@ -81,6 +85,8 @@ export function createApp(): Express {
   app.use("/api/v1/gallery", galleryRouter);
   app.use("/api/v1/pricing", pricingRouter);
   app.use("/api/v1/designs", designsRouter);
+  app.use("/api/v1/customer", customerRouter);
+  app.use("/api/v1/orders", customerOrderActionsRouter);
   app.use("/api/v1/orders", ordersRouter);
   app.use("/api/v1/orders", proofsRouter);
   app.use("/api/v1/orders", orderCsvRouter);
