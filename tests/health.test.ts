@@ -1,6 +1,6 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
+import { createApp, isPlainHttpInProduction } from "../src/app";
 import { assertSupabaseEnvPresent, parseEnv } from "../src/config/env";
 import {
   DIVISION_SLUGS,
@@ -8,6 +8,8 @@ import {
   PROOF_STATUSES,
   USER_ROLES,
 } from "../src/contracts/domain";
+import { ARTWORK_SIGNED_URL_TTL_SECONDS } from "../src/modules/designer/artwork-upload.service";
+import { PROOF_SIGNED_URL_TTL_SECONDS } from "../src/modules/production/approval-gate";
 
 describe("API foundation & health check", () => {
   const app = createApp();
@@ -109,5 +111,25 @@ describe("API foundation & health check", () => {
         message: "Malformed JSON request body",
       },
     });
+  });
+
+  it("enforces production security invariants: no wildcard CORS, HTTPS proxy check, and signed URL TTL <= 300s", () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: "production",
+        ALLOWED_ORIGINS: "*",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_ANON_KEY: "anon-placeholder",
+        SUPABASE_SERVICE_ROLE_KEY: "service-role-placeholder",
+      })
+    ).toThrow(/ALLOWED_ORIGINS must specify explicit origins/);
+
+    expect(isPlainHttpInProduction("production", "http", "/api/v1/orders")).toBe(true);
+    expect(isPlainHttpInProduction("production", "https", "/api/v1/orders")).toBe(false);
+    expect(isPlainHttpInProduction("production", "http", "/api/v1/health")).toBe(false);
+    expect(isPlainHttpInProduction("development", "http", "/api/v1/orders")).toBe(false);
+
+    expect(ARTWORK_SIGNED_URL_TTL_SECONDS).toBeLessThanOrEqual(300);
+    expect(PROOF_SIGNED_URL_TTL_SECONDS).toBeLessThanOrEqual(300);
   });
 });

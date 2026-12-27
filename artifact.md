@@ -682,16 +682,16 @@ Per PRD §FIN (*"Where it is silent, make a reasonable decision, document it, an
 
 | §16 Testing Checklist Item | Verified By Step(s) | Automated / Manual Proof Required | Status |
 | :--- | :--- | :--- | :--- |
-| **Signup & login** | Step 1.3, Step 1.4, Step 9.1 | Auth integration tests + live signup/login/logout + RBAC `401`/`403` checks | `[ ]` |
-| **Product configuration & live pricing** | Step 3.1, Step 3.2, Step 9.1 | Dynamic size/material pricing tests across all 6 divisions + live UI update | `[ ]` |
-| **Volume-discount calculation** | Step 3.1, Step 3.2, Step 9.1 | Unit tests at tier thresholds (e.g., 99 vs 100 units) + VAT-inclusive total accuracy | `[ ]` |
-| **Designer — print-area constraints** | Step 4.1, Step 4.2, Step 9.1 | Clamped drag/resize/rotate in UI + server boundary validator rejects out-of-bounds | `[ ]` |
-| **Proof versioning & approval gate** | Step 6.1, Step 6.3, Step 9.1 | `v1 -> changes_requested -> v2 -> approved`, audit log recorded, unapproved print download blocked (`409`) | `[ ]` |
-| **Print-file & CSV merge output** | Step 6.2, Step 9.1 | High-res PDF+PNG (300/600 DPI + bleed) + per-row CSV merge with fitting rules & `OrderID_ProductType_Date_Output` naming | `[ ]` |
-| **Reorder flow** | Step 7.1, Step 7.2, Step 9.1 | One-click reorder creates fresh order from saved design with recalculated server price | `[ ]` |
-| **Admin pipeline & file download** | Step 8.1, Step 8.2, Step 9.1 | Search/filter, ready-for-production badge, `Quote->Completed` transitions, PDF/ZIP download, analytics, Xero export, archive | `[ ]` |
-| **Responsive on mobile & desktop** | Step 0.2, Step 2.2, Step 7.2, Step 8.2, Step 9.1 | Verified at `375px` mobile and `1440px` desktop with zero layout break | `[ ]` |
-| **Error handling & edge cases** | Step 9.1, Step 9.2 | Invalid dimensions, bad MIME upload, duplicate Stripe webhook, RBAC isolation, overflow text | `[ ]` |
+| **Signup & login** | Step 1.3, Step 1.4, Step 9.1 | Auth integration tests + live signup/login/logout + RBAC `401`/`403` checks | `[x]` |
+| **Product configuration & live pricing** | Step 3.1, Step 3.2, Step 9.1 | Dynamic size/material pricing tests across all 6 divisions + live UI update | `[x]` |
+| **Volume-discount calculation** | Step 3.1, Step 3.2, Step 9.1 | Unit tests at tier thresholds (e.g., 99 vs 100 units) + VAT-inclusive total accuracy | `[x]` |
+| **Designer — print-area constraints** | Step 4.1, Step 4.2, Step 9.1 | Clamped drag/resize/rotate in UI + server boundary validator rejects out-of-bounds | `[x]` |
+| **Proof versioning & approval gate** | Step 6.1, Step 6.3, Step 9.1 | `v1 -> changes_requested -> v2 -> approved`, audit log recorded, unapproved print download blocked (`409`) | `[x]` |
+| **Print-file & CSV merge output** | Step 6.2, Step 9.1 | High-res PDF+PNG (300/600 DPI + bleed) + per-row CSV merge with fitting rules & `OrderID_ProductType_Date_Output` naming | `[x]` |
+| **Reorder flow** | Step 7.1, Step 7.2, Step 9.1 | One-click reorder creates fresh order from saved design with recalculated server price | `[x]` |
+| **Admin pipeline & file download** | Step 8.1, Step 8.2, Step 9.1 | Search/filter, ready-for-production badge, `Quote->Completed` transitions, PDF/ZIP download, analytics, Xero export, archive | `[x]` |
+| **Responsive on mobile & desktop** | Step 0.2, Step 2.2, Step 7.2, Step 8.2, Step 9.1 | Verified at `375px` mobile and `1440px` desktop with zero layout break | `[x]` |
+| **Error handling & edge cases** | Step 9.1, Step 9.2 | Invalid dimensions, bad MIME upload, duplicate Stripe webhook, RBAC isolation, overflow text | `[x]` |
 
 ### §15 Mandatory Deliverables Gate
 - `[ ]` **Live website:** Deployed to a **new Vercel account**, publicly accessible over HTTPS.

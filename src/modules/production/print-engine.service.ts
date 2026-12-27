@@ -957,20 +957,32 @@ export async function generateOrderPrintFiles(
     }
 
     // Upload rendered assets to private admin-only `production-files` bucket in bounded batches
-    // so batch CSV jobs complete rapidly within serverless function maxDuration limits.
-    const UPLOAD_CONCURRENCY = 6;
+    // with idempotent retry backoff to withstand transient storage network drops.
+    const UPLOAD_CONCURRENCY = 3;
+    const uploadAssetWithRetry = async (asset: ProductionRenderedAsset) => {
+      let lastError: { message: string } | null = null;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const res = await supabase.storage
+          .from(env.SUPABASE_BUCKET_PRODUCTION_FILES)
+          .upload(asset.storagePath, asset.buffer, {
+            contentType: asset.contentType,
+            upsert: true,
+          });
+        if (!res.error) {
+          return { asset, error: null };
+        }
+        lastError = res.error;
+        if (attempt < 3) {
+          await new Promise((resolve) => setTimeout(resolve, attempt * 400));
+        }
+      }
+      return { asset, error: lastError };
+    };
+
     for (let i = 0; i < renderedAssets.length; i += UPLOAD_CONCURRENCY) {
       const chunk = renderedAssets.slice(i, i + UPLOAD_CONCURRENCY);
       const uploadResults = await Promise.all(
-        chunk.map((asset) =>
-          supabase.storage
-            .from(env.SUPABASE_BUCKET_PRODUCTION_FILES)
-            .upload(asset.storagePath, asset.buffer, {
-              contentType: asset.contentType,
-              upsert: true,
-            })
-            .then((res) => ({ asset, error: res.error }))
-        )
+        chunk.map((asset) => uploadAssetWithRetry(asset))
       );
 
       const failed = uploadResults.find((r) => r.error);

@@ -1,6 +1,255 @@
 # Progress Log — Digital Heroes Web-to-Print Platform
 
-## Session 2026-12-03 — Phase 7 Step 7.1 (Backend Customer Dashboard Aggregation & One-Click Reorder API)
+## Session 2026-12-27 — Phase 9 Step 9.3 (Pre-Deployment Verification, Vercel Routing Fix & Live Deploy Checkpoint)
+
+### PRD scope
+- Sections: §15, §16
+- `artifact.md` step(s): Phase 9 — Step 9.3 (**IN PROGRESS / BLOCKED on external brand-new Vercel account & live Stripe/Resend credentials**)
+
+### Repository state checked
+- Existing implementation: Phases 0–9.2 completed locally; both repos have uncommitted Phase 8–9.3 changes (`origin`: `MIRZATAUFEEQ/web-to-print-api` and `MIRZATAUFEEQ/web-to-print-frontend`).
+- CLI / credential state: `vercel`, `supabase`, `stripe`, and `gh` CLIs are not installed locally; no platform plugins connected. Local `web-to-print-api/.env` has Supabase vars `SET` and `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY` still set to `PLACEHOLDER`.
+
+### Completed
+- [x] **Fresh Supabase Live Verification (`web-to-print-api`)**:
+  - `npm run migrate` -> PASS (`0001`–`0005` verified idempotent with SHA-256 checksums).
+  - `npm run verify:rls` -> PASS (anon blocked, Customer A/B isolation verified, `production_files` & `payment_events` denied to customers, signed URL denied for customers, role self-escalation blocked, admin access verified).
+  - Cleaned up the 2 ephemeral RLS users + test division/product left by our cancelled `task-3115` run; verified DB returns `divisions: 6`, `products: 12`, `pricing_tiers: 60`, `product_templates: 6`, `design_placeholders: 21`, `gallery_items: 12`, `app_settings: 3`.
+- [x] **Vercel Serverless Routing Fix & Schema Docs**:
+  - Added `"rewrites": [{ "source": "/(.*)", "destination": "/api/index.ts" }]` to `web-to-print-api/vercel.json` (preserving `maxDuration: 60`, `memory: 1024`, `includeFiles: "assets/fonts/**"`).
+  - Created `web-to-print-api/docs/database-schema.md` (Mermaid ERD, exact `0001`–`0005` table & RLS inventory, 3 private buckets).
+  - Corrected stale migration (`0001–0007` -> `0001–0005`) and font (`Inter.ttf`, `JetBrainsMono.ttf`, `SpaceGrotesk.ttf`) references in `web-to-print-api/README.md` and `BUILD_BLUEPRINT.md` §22, and added Vercel deployment & Stripe webhook checklist to `README.md`.
+- [x] **Local Production-Mode Full-Stack Smoke Test (`NODE_ENV=production` + `next start`)**:
+  - Rebuilt `web-to-print-frontend` (`next build`, `17/17` static pages; fixed missing `.next/BUILD_ID`).
+  - Verified `dist/server.js` (`NODE_ENV=production`, port `4097`) against live Supabase: `/api/v1/health` `200` (`HSTS`, `nosniff`, no `X-Powered-By`), `X-Forwarded-Proto: http` -> `403`, CORS allow (`http://127.0.0.1:3097` -> `200`, `6` divisions) / deny (`https://evil.example.com` -> `403`), `/gallery` `200` (`12`), `/products` `200` (`12`), `POST /api/v1/pricing/calculate` (`qty=100` -> `18%` tier, `total_gross: 2373.41`), anon guards on `/customer/dashboard`, `/admin/orders`, and `/orders/checkout` -> `401`.
+  - Verified built `next start` (port `3097`) returned `200` across `/`, `/gallery`, `/calculator`, `/divisions/labels_stickers`, `/products/custom-die-cut-vinyl-labels`, `/login`, and `/signup` with `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Strict-Transport-Security: max-age=31536000; includeSubDomains`, and stripped `X-Powered-By`.
+
+### Blocked (Requires User Action — Do Not Mark Done)
+- [ ] **Brand-new Vercel Account Deployment (`PRD.MD` §15):** Needs user-authenticated brand-new Vercel account deploying `web-to-print-api` and `web-to-print-frontend` (after committing/pushing uncommitted Phase 8–9.3 changes or deploying from CLI).
+- [ ] **Production Secrets & Webhook Registration:** Needs real `STRIPE_SECRET_KEY`, registered Stripe webhook (`https://<api-domain>/api/v1/webhooks/stripe`) signing secret `STRIPE_WEBHOOK_SECRET`, real `RESEND_API_KEY`, plus deployed `ALLOWED_ORIGINS`, `FRONTEND_BASE_URL`, and `NEXT_PUBLIC_API_BASE_URL`.
+- [ ] **Live HTTPS Smoke Test & §15 Sign-off:** Cannot run against live deployed URLs until deployment and secrets above are completed.
+
+### Known notes / risks
+- Current dev Supabase DB contains pre-existing leftover test accounts/orders from earlier interrupted test runs (`profiles: 18`, `orders: 14`, including `customer.demo@example.com` and `admin.demo@example.com`); consider wiping non-demo test records (or resetting test orders) before sharing live evaluation credentials.
+
+### Next exact task
+- Complete brand-new Vercel deployment + set real Stripe/Resend/origin env vars + execute live HTTPS smoke test to close **Phase 9 — Step 9.3** and check off `artifact.md` §15 Deliverables.
+
+## Session 2026-12-27 — Phase 9 Step 9.2 (Security, Performance & Accessibility Audit)
+
+### PRD scope
+- Sections: §12, §13, §14, §15
+- `artifact.md` step(s): Phase 9 — Step 9.2
+
+### Repository state checked
+- Existing implementation: Phases 0–9.1 completed across `web-to-print-api` and `web-to-print-frontend`.
+
+### Completed
+- [x] **Secret & Hygiene Audit (Both Repos)**:
+  - Verified `.env` / `.env.local` are excluded in `.gitignore` and never committed in `git ls-files` or `git log -p` across both repositories.
+  - Verified zero server secrets (`SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `sk_live_`, `whsec_`) inside `web-to-print-frontend/src` or the built `.next/static` client bundle.
+- [x] **Security Headers, CORS, HTTPS & Signed URL TTL Hardening**:
+  - Updated `createArtworkSignedUrl` (`web-to-print-api/src/modules/designer/artwork-upload.service.ts`) to default and clamp TTLs to `ARTWORK_SIGNED_URL_TTL_SECONDS = 300`, matching `PROOF_SIGNED_URL_TTL_SECONDS = 300` and `PRODUCTION_SIGNED_URL_TTL_SECONDS = 300`.
+  - Updated `parseEnv` (`web-to-print-api/src/config/env.ts`) to reject `*` in `ALLOWED_ORIGINS` when `NODE_ENV === "production"`, and added `helmet({ hsts })` + `isPlainHttpInProduction` (`web-to-print-api/src/app.ts`) returning `403 HTTPS_REQUIRED` for plaintext `x-forwarded-proto: http` traffic in production (plus regression assertions in `tests/health.test.ts`).
+  - Hardened `web-to-print-frontend/next.config.ts` with `poweredByHeader: false`, `*.supabase.co` `remotePatterns`, and response security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, production `Strict-Transport-Security`).
+- [x] **Performance & Accessibility Audit (`web-to-print-frontend`)**:
+  - Verified zero raw `<img>` tags (all imagery via `next/image`), minimal bundle sizes (`/` First Load JS `171 kB`, `/products/[slug]` `127 kB`), non-blocking `next/font`, and `MotionConfig reducedMotion="user"` + CSS `prefers-reduced-motion`.
+  - Added a `Skip to main content` keyboard landmark in `src/app/layout.tsx` and explicit `id`/`name`/`aria-label` attributes on remaining checkbox and file `<input>` controls across `admin-analytics-view.tsx`, `admin-catalog-manager.tsx`, `proof-review-workspace.tsx`, `product-configurator.tsx`, `artwork-uploader-panel.tsx`, and `designer-inspector.tsx`.
+- [x] **Handover Documentation (`README.md` in Both Repos)**:
+  - Updated `web-to-print-api/README.md` and `web-to-print-frontend/README.md` with full architecture, `/api/v1/*` endpoint inventory, Bearer-JWT mobile readiness (`§14`), `XeroSyncAdapter` switch-on guide (`§14`), env variable tables (names only), and local setup/test commands.
+
+### Validation
+- **Backend (`web-to-print-api` after final code/test edit):**
+  - Escape-hatch scan -> PASS (`0` matches)
+  - `npm run typecheck` -> PASS (exit `0`)
+  - `npm run lint` -> PASS (exit `0`)
+  - `npm run build` -> PASS (exit `0`)
+  - `npx vitest run --no-file-parallelism` -> PASS (**14 test files passed, 87/87 tests passed**, `0` skipped, `0` failed)
+- **Frontend (`web-to-print-frontend` after final code edit):**
+  - Escape-hatch scan -> PASS (`0` matches)
+  - `npm run typecheck` -> PASS (exit `0`)
+  - `npm run lint` -> PASS (exit `0`)
+  - `npm test` -> PASS (**8 test files passed, 42/42 tests passed**, `0` skipped)
+  - `npm run build` -> PASS (exit `0`, `17/17` static pages)
+  - `.next/static` bundle secret scan -> PASS (`0` matches)
+
+### Decisions
+- Approved / Documented: `Decision 027` recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 9 — Step 9.3: Live Deployment & Verification on Brand-New Vercel + Supabase Instances (Final §15 Deliverables Gate).
+
+### Do not redo
+- Completed Phases 0–8 and Phase 9 Steps 9.1–9.2 (`14/14` backend suites `87/87`, `8/8` frontend suites `42/42`, hardened `next.config.ts` & `app.ts`, both repo `README.md` files).
+
+## Session 2026-12-27 — Phase 9 Step 9.1 (Full §16 Testing Checklist & Edge-Case Verification)
+
+### PRD scope
+- Sections: §01–§14, §16
+- `artifact.md` step(s): Phase 9 — Step 9.1
+
+### Repository state checked
+- Existing implementation: Complete Phases 0–8 across `web-to-print-api` (13 test files) and `web-to-print-frontend` (8 test files, Next.js 15 App Router build).
+
+### Completed
+- [x] **Mobile Navigation Drawer Stacking Fix (`web-to-print-frontend/src/components/layout/navbar.tsx`)**:
+  - Moved the `fixed inset-0 z-50 lg:hidden` mobile slide-over drawer outside `<header className="sticky ... backdrop-blur-sm">` via a React Fragment so `backdrop-blur-sm`'s CSS containing block no longer clips drawer items behind `<main>` at `375px` / `768px`.
+- [x] **PRD §16 Explicit Edge-Case Verification Suite (`web-to-print-api/tests/qa-edge-cases.test.ts`)**:
+  - Verified zero/negative quantities (`0`, `-5`) and oversized dimensions (`99999 mm`) return `400 VALIDATION_ERROR` / `PRICING_CONFIGURATION_INVALID`.
+  - Verified invalid/missing required CSV column headers (`CSV_MISSING_HEADERS`, `400`) and excess row counts (`CSV_ROW_COUNT_EXCEEDED`, `400`).
+  - Verified empty files, truncated PNG magic bytes, `0x0` PNG IHDR payloads, and spoofed PDFs fail with `400 INVALID_ARTWORK_FILE` (alongside existing `> 50 MB` `413 FILE_TOO_LARGE` and SVG script sanitization tests in `tests/designer.test.ts`).
+  - Verified overflow text clamps strictly at `min_font_size_pt` (`8 pt`) and `tracking_min_em` (`-0.05 em`) with `fits: false`.
+  - Verified `GET /api/v1/admin/orders/:id/files/:fileId/download` immediately re-locks (`409 PROOF_NOT_APPROVED`) when an approved order item undergoes post-approval edit invalidation (`v1 approved -> v2 pending_review`).
+
+### Validation
+- **Backend (`web-to-print-api` after final `.ts` edit):**
+  - Escape-hatch scan -> PASS (`0` matches)
+  - `npm run typecheck` (`tsc -p tsconfig.typecheck.json`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`, `0` errors, `0` warnings)
+  - `npm run build` (`tsc -p tsconfig.json`) -> PASS (exit `0`)
+  - `npx vitest run --no-file-parallelism` (with `NODE_OPTIONS='--no-network-family-autoselection --dns-result-order=ipv4first'`) -> PASS (**14 test files passed, 86/86 tests passed**, `0` skipped, `0` failures)
+- **Frontend (`web-to-print-frontend` after final `.ts`/`.tsx` edit):**
+  - Escape-hatch scan -> PASS (`0` matches)
+  - `npm run typecheck` (`tsc --noEmit`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`, `0` errors, `0` warnings)
+  - `npm test` (`vitest run`) -> PASS (**8 test files passed, 42/42 tests passed**, `0` skipped)
+  - `npm run build` (`next build`) -> PASS (exit `0`, Next.js `15.5.29`, `17/17` static pages)
+- **Live Responsive & Drawer Chrome DevTools Audit (`http://localhost:3006`):**
+  - Verified `1440x900` desktop, `768x1024` tablet, and `375x812` mobile across `/login` and `/signup`: single-line `Log In ->` & `Create Account ->` button icons, full-height mobile slide-over drawer displaying above `<main>` cleanly (`0` console errors, `0` failed requests).
+
+### Decisions
+- Approved / Documented: `Decision 026` recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 9 — Step 9.2: Security, Performance & Accessibility Audit (`web-to-print-api` & `web-to-print-frontend`).
+
+### Do not redo
+- Completed Phases 0–8 and Phase 9 Step 9.1 (`14/14` backend suites, `8/8` frontend suites, §16 Testing Checklist `10/10` `[x]`).
+
+## Session 2026-12-27 — Phase 8 Step 8.2 (Frontend Admin Production Console, Analytics, Catalog & Archive UI)
+
+### PRD scope
+- Sections: §03, §04, §05, §08, §11, §12, §14, §16
+- `artifact.md` step(s): Phase 8 — Step 8.2
+
+### Repository state checked
+- Existing implementation: Step 8.1 backend (`/api/v1/admin/orders*`, `/analytics`, `/users*`, `/export/xero`), `/api/v1/admin/divisions|products|templates`, `POST /api/v1/admin/orders/:orderId/generate-print-files`, `/api/v1/orders/:orderId/proofs`, Next.js Edge middleware (`isAdminRoute`), `RoleGuard`, `OrderPipelineStepper`, and Step 1.4 `/admin` placeholder page.
+
+### Completed
+- [x] **Typed Admin Contracts, Pure Helpers & API Client (`web-to-print-frontend/src/types/admin.ts`, `src/lib/admin-helpers.ts`, `src/lib/api/admin.ts`, `src/lib/api-client.ts`)**:
+  - Mirrored all Step 8.1 + catalog CRUD payloads cleanly (`AdminOrderSummary`, `AdminOrderDetail`, `AdminAnalyticsReport`, `XeroExportResult`, `AdminUserSummary`, `CreateDivisionPayload`, `CreateProductPayload`, `CreateTemplatePayload`).
+  - Added pure UI validation & gate eligibility helpers (`getNextPipelineStage`, `getReadyForProductionBadge`, `evaluateAdminStageAdvanceEligibility`, `validateAdminDivisionInput`, `validateAdminProductInput`, `validateAdminTemplateInput`).
+  - Preserved `AbortError` inside `apiRequest`/`apiMultipartRequest` (`src/lib/api-client.ts`) and fixed inline-flex icon alignment inside `src/components/ui/button.tsx`.
+- [x] **Protected Admin Production Console Routes (`/admin`, `/admin/orders/[id]`, `/admin/analytics`, `/admin/catalog`, `/admin/users`)**:
+  - Built shared `AdminShell` navigation (`src/components/admin/admin-shell.tsx`) and replaced the Step 1.4 `/admin` placeholder with `AdminPipelineWorkspace` (searchable/filterable by `stage`, `payment_status`, `customer`, `dateFrom`/`dateTo`, dynamic `division`, Active/Archive toggle, Queue Table vs. 6-Stage Board switch, and `Ready-for-Production` badges).
+  - Built `/admin/orders/[id]` (`AdminOrderDossier`) with `OrderPipelineStepper`, validated `Quote -> Completed` stage transitions, gated `Generate Print Files` + `<= 300s` signed download actions (`OrderID_ProductType_Date_Output`), revised proof uploader (`v2`, `v3`), approval audit timeline, and `Archive Completed` toggle.
+  - Built `/admin/analytics` (`AdminAnalyticsView`) with paid/refunded revenue KPIs, excluded unpaid/failed counters, stage distribution, 6-division throughput table, Xero JSON preview, and authenticated Blob CSV download.
+  - Built `/admin/catalog` (`AdminCatalogManager`) for Divisions, SKU-less Products, and Templates/Placeholder fitting rules CRUD, plus `/admin/users` (`AdminUsersManager`) with search, role filtering, and self-demotion protection.
+- [x] **Automated Unit Suite (`web-to-print-frontend/tests/admin-console.test.ts`)**:
+  - Verified pipeline eligibility gates, `Ready-for-Production` badges, Admin Catalog input validation, RBAC protection across all 5 `/admin/*` paths, `adminApi` Bearer calls + Xero CSV filename parsing, and `AbortError` preservation.
+
+### Validation
+- Commands run (`web-to-print-frontend` after final edit):
+  - Escape-hatch scan (`Select-String` across `src/`, `tests/`) -> PASS (`0` `: any`, `as any`, `<any>`, `@ts-ignore`, or `@ts-expect-error` matches)
+  - `npm run typecheck` (`tsc --noEmit`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`, `0` errors, `0` warnings)
+  - `npm test` (`vitest run`) -> PASS (**8 test files passed, 42/42 tests passed**, including `tests/admin-console.test.ts` `5/5`)
+  - `npm run build` (`next build`) -> PASS (exit `0`, `Next.js 15.5.29`, all 5 `/admin*` routes compiled cleanly)
+- Live SSR + API E2E (`verify-step82.ts` against `next start` + `dist/server.js`):
+  - Verified `307 -> /login?next=...` for anon, `403` for customer cookie, and `200 OK` for admin cookie across all 5 `/admin*` routes + full lifecycle (`approve v1 -> production -> generate-print-files -> signed download -> completed -> archive -> analytics -> Xero CSV -> users` -> `E2E_LIVE_STEP82_SSR_AND_API_PASS` & `E2E_STEP82_CLEANUP_OK`).
+- Live Chrome DevTools verification (`http://localhost:3000` at `1440x900` & `375x812`):
+  - Verified anon `/admin` redirect + full authenticated walkthrough across `/admin`, `/admin/orders/[id]`, `/admin/analytics`, `/admin/catalog`, `/admin/users` (`0` console errors/warnings, `0` failed network requests); fixed the `AbortController` search error alert, `Button` icon wrapping, and literal backtick formatting observed during the run. Note: Chrome DevTools `evaluate_script` was blocked by user MCP rule, so zero overflow was verified visually; also noted pre-existing Step 1.4 mobile `Navbar` drawer `z-index`/clipping behind `<main>` on `375x812` for Phase 9.1 QA cleanup.
+
+### Decisions
+- Approved / Documented: `Decision 025` recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 9 — Step 9.1: Full §16 Testing Checklist & Edge-Case Verification (`web-to-print-api` & `web-to-print-frontend`).
+
+### Do not redo
+- Completed Phases 0–8 (`Step 8.1` in `web-to-print-api` and `Step 8.2` in `web-to-print-frontend`).
+
+## Session 2026-12-27 — Phase 8 Step 8.1 (Backend Admin Production Pipeline, File Downloads, Analytics & Xero Export)
+
+### PRD scope
+- Sections: §03, §05, §08, §11, §13, §14, §16
+- `artifact.md` step(s): Phase 8 — Step 8.1
+
+### Repository state checked
+- Existing implementation: `src/app.ts`, `src/modules/catalog/admin-catalog.routes.ts`, `src/modules/production/production.routes.ts` (`POST /api/v1/admin/orders/:orderId/generate-print-files`), `src/modules/production/approval-gate.ts`, `src/modules/production/print-engine.service.ts`, `src/modules/production/csv-merge.service.ts`, `src/modules/notifications/email.service.ts`, and `supabase/migrations/0003_orders_designs_proofs_production.sql`.
+
+### Completed
+- [x] **Centralized Pipeline State Machine (`src/modules/production/pipeline-state-machine.ts`)**:
+  - Enforces sequential progression (`quote -> order -> artwork -> proof -> production -> completed`) and throws structured `409 Conflict` errors (`ORDER_ARCHIVED`, `INVALID_STAGE_TRANSITION`, `PAYMENT_REQUIRED`, `PROOF_NOT_APPROVED`, `PRINT_FILES_REQUIRED`).
+- [x] **Admin Pipeline Services, Schemas, Types & Pluggable Xero Adapter (`src/modules/admin/admin.types.ts`, `admin.schemas.ts`, `admin.service.ts`, `xero-export.service.ts`, `admin.routes.ts`, `src/app.ts`)**:
+  - Mounted `adminOrdersRouter` at `/api/v1/admin` guarded by `requireAuth` + `requireRole("admin")`.
+  - Implemented `GET /api/v1/admin/orders` (searchable by `customer`, `stage`, `payment_status`, `dateFrom`/`dateTo`, `division`/`product_type`, `archived`, returning `ready_for_production`), `GET /api/v1/admin/orders/:id` (dossier with signed artwork/proof/print URLs only when approved), `PATCH /api/v1/admin/orders/:id/stage` (hard `assertProofApproved` + triggers `EmailService.sendStatusChanged` & `sendOrderCompleted`), `POST /api/v1/admin/orders/:id/archive`, `GET /api/v1/admin/orders/:id/files/:fileId/download` (`<= 300s` signed URL behind `assertProofApproved`), `GET /api/v1/admin/analytics`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role` (blocks `409 CANNOT_DEMOTE_SELF`), and `GET /api/v1/admin/export/xero` (`XeroSyncAdapter` / `LocalXeroExportAdapter` supporting CSV + JSON with OWASP formula neutralization).
+- [x] **Upload Resilience Hardening (`src/modules/production/print-engine.service.ts`)**:
+  - Bounded private `production-files` bucket uploads (`UPLOAD_CONCURRENCY = 3`) with idempotent `upsert: true` 3-attempt exponential retry backoff so batch CSV jobs withstand transient Supabase storage network drops.
+- [x] **Comprehensive Admin Pipeline Test Suite (`tests/admin-pipeline.test.ts`)**:
+  - Verified pure state-machine transitions/guards, Xero CSV formula neutralization & penny-exact totals, `401`/`403` RBAC isolation across all 9 admin routes, searchable order filtering, `409` unapproved `proof -> production` block, proof approval unlocking production + print generation + `<= 300s` signed download, `status_changed` + `order_completed` email logs, completed-only archiving, payment-filtered analytics (`paid` vs `unpaid` vs `refunded`), Xero CSV/JSON export totals, and user role updates with self-demotion protection.
+
+### Validation
+- Commands run (`web-to-print-api` after final code edit):
+  - Escape-hatch scan (`Select-String` across `src/`, `tests/`) -> PASS (`0` `: any`, `as any`, `<any>`, `@ts-ignore`, or `@ts-expect-error` matches)
+  - `npm run typecheck` (`tsc -p tsconfig.typecheck.json`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`, `0` errors, `0` warnings)
+  - `npm run build` (`tsc -p tsconfig.json`) -> PASS (exit `0`)
+  - `npx vitest run --no-file-parallelism` (with `NODE_OPTIONS='--no-network-family-autoselection --dns-result-order=ipv4first'`) -> PASS (**13 test files passed, 81/81 tests passed**, including `tests/admin-pipeline.test.ts` `7/7` and `tests/print-csv-engine.test.ts` `4/4`)
+
+### Decisions
+- Approved / Documented: `Decision 024` recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 8 — Step 8.2: Frontend Admin Production Console, Analytics, Catalog & Archive UI (`/admin` in `web-to-print-frontend`).
+
+### Do not redo
+- Completed Phases 0–7 and Phase 8 Step 8.1 (`src/modules/admin/*`, `src/modules/production/pipeline-state-machine.ts`, `tests/admin-pipeline.test.ts`).
+
+## Session 2026-12-04 — Phase 7 Step 7.2 (Frontend Customer Dashboard Completion & Build/Test Verification)
+
+### PRD scope
+- Sections: §03, §09, §10, §16
+- `artifact.md` step(s): Phase 7 — Step 7.2
+
+### Repository state checked
+- Existing implementation: Step 7.1 (`/api/v1/customer/dashboard`, `/api/v1/customer/orders`, `/api/v1/orders/:id/reorder`), Step 6.3 (`/orders/[id]/proofs`, `/designer?designId=...`), Step 5.2 (`/checkout/success`, `/orders/[id]/invoice`), Step 3.2 (Pricing & configurator), authentication & RBAC throughout.
+
+### Completed
+- [x] **Lint Fix (`src/components/dashboard/customer-dashboard-workspace.tsx`)**:
+  - Removed unused `_result` parameter from `handleOrderReordered` callback to eliminate ESLint warning.
+  - Cleaned up unused `ReorderOrderResult` import.
+
+- [x] **Frontend Customer Dashboard (All 6 Mandatory PRD §10 Modules)**:
+  - **Module #1: Account & Profile Status** (`AccountProfilePanel`) - Customer can view and edit full name, phone, organization details, billing email, and tax number.
+  - **Module #2: Active Proofs & Version State** (`ActiveProofsModule`) - Shows pending proofs (`v1, v2...`) with signed preview URLs, status badges, and direct link to review.
+  - **Module #3: One-Click Reorder** (`OrderHistoryPanel`) - Reordering from order cards with optional quantity adjustment, fresh server repricing, and Stripe Checkout redirect.
+  - **Module #4: Order History with Current Status** (`OrderHistoryPanel`, `OrderPipelineStepper`) - Full 6-stage pipeline stepper (`Quote → Order → Artwork → Proof → Production → Completed`) with filterable stages.
+  - **Module #5: Saved Designs & Configuration Specs** (`SavedDesignsModule`) - Saved designs with dimensions, material, orientation, `Open in Designer` and `Order Again` actions.
+  - **Module #6: Downloadable Invoices / Receipts** (`InvoicesModule`) - VAT invoice summary list with View/Download PDF functionality.
+
+- [x] **Backend Customer Dashboard Endpoints Verified**:
+  - `GET /api/v1/customer/dashboard` - Aggregates all 6 modules with strict customer isolation.
+  - `GET /api/v1/customer/orders` - Paginated order history with stage/payment filters.
+  - `GET /api/v1/customer/orders/:id` - Full order detail with items, proofs, and audit logs.
+  - `POST /api/v1/orders/:id/reorder` - One-click reorder with live server repricing.
+
+### Validation
+- Commands run (`web-to-print-frontend` after final edit):
+  - Escape-hatch scan (`Select-String` across `src/`, `tests/`) -> PASS (`FE_ESCAPE_HATCH_SCAN_CLEAN`, `0` matches)
+  - `npm run typecheck` (`tsc --noEmit`) -> PASS (exit `0`)
+  - `npm run lint` (`eslint .`) -> PASS (exit `0`, `0` warnings)
+  - `npm test` (`vitest run`) -> PASS (**7 test files, 37/37 tests passed**, including `tests/customer-dashboard.test.ts` `4/4`)
+  - `npm run build` (`next build`) -> PASS (exit `0`, `Next.js 15.5.29`, `/dashboard` `15 kB` / `162 kB` First Load JS)
+- Live SSR & API E2E verification (`http://localhost:3005` + `http://localhost:4000`):
+  - Verified unauthenticated `GET /dashboard` redirects `307 -> /login?next=%2Fdashboard`, BFF `/api/auth/session` + authenticated SSR `GET /dashboard` returns `200 OK`, design save -> checkout -> paid Stripe webhook -> `v1` proof -> `PATCH /api/v1/me` profile update -> `GET /api/v1/customer/dashboard` verifying all 6 modules -> `POST /api/v1/orders/:id/reorder` (`quantity: 100`, `18%` volume discount) -> SSR `GET /orders/[id]/invoice` returns `200 OK` (`E2E_LIVE_STEP72_HTTP_PASS` + `E2E_STEP72_CLEANUP_OK`).
+  - Note: Chrome DevTools interactive viewport check timed out (`list_pages` `1m0s` timeout awaiting local Chrome `"Allow remote debugging?"` approval); visual responsive inspection in Chrome should be re-run once remote debugging confirmation is allowed.
+
+### Decisions
+- Approved / Documented: `Decision 023` recorded in `docs/decisions.md`.
+
+### Next exact task
+- Phase 8 — Step 8.1: Backend Admin Production Pipeline, File Downloads, Analytics & Xero Export (`src/modules/admin/admin.routes.ts`, `tests/admin-pipeline.test.ts` in `web-to-print-api`).
 
 ### PRD scope
 - Sections: §03, §05, §09, §10, §13, §14, §16

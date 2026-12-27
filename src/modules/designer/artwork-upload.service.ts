@@ -306,21 +306,28 @@ export async function processAndUploadArtwork(
   };
 }
 
+export const ARTWORK_SIGNED_URL_TTL_SECONDS = 300;
+
 /**
- * Generates a short-lived signed URL for an object inside `artwork-uploads`.
+ * Generates a short-lived signed URL (`<= 300s`) for an object inside `artwork-uploads`.
  */
 export async function createArtworkSignedUrl(
   storagePath: string | null,
-  expiresInSeconds = 3600
+  expiresInSeconds = ARTWORK_SIGNED_URL_TTL_SECONDS
 ): Promise<string | null> {
   if (!storagePath) {
     return null;
   }
 
+  const boundedTtlSeconds = Math.min(
+    Math.max(Math.floor(expiresInSeconds), 1),
+    ARTWORK_SIGNED_URL_TTL_SECONDS
+  );
+
   const adminClient = getSupabaseAdminClient();
   const { data, error } = await adminClient.storage
     .from(env.SUPABASE_BUCKET_ARTWORK_UPLOADS)
-    .createSignedUrl(storagePath, expiresInSeconds);
+    .createSignedUrl(storagePath, boundedTtlSeconds);
 
   if (error || !data?.signedUrl) {
     return null;

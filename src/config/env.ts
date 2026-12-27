@@ -62,6 +62,15 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
+  if (
+    data.NODE_ENV === "production" &&
+    (allowedOriginsList.length === 0 || allowedOriginsList.includes("*"))
+  ) {
+    throw new Error(
+      "Invalid environment configuration: ALLOWED_ORIGINS must specify explicit origins (no '*') in production"
+    );
+  }
+
   return {
     ...data,
     allowedOriginsList,

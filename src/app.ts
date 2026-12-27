@@ -5,6 +5,7 @@ import { env } from "./config/env";
 import type { HealthResponse } from "./contracts/domain";
 import { AppError } from "./lib/errors";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
+import { adminOrdersRouter } from "./modules/admin/admin.routes";
 import { authRouter, meRouter } from "./modules/auth/auth.routes";
 import { adminCatalogRouter } from "./modules/catalog/admin-catalog.routes";
 import {
@@ -27,6 +28,23 @@ import {
 import { proofsRouter } from "./modules/proofs/proofs.routes";
 
 /**
+ * Enforces HTTPS when running in production behind a TLS-terminating proxy (`x-forwarded-proto`).
+ */
+export function isPlainHttpInProduction(
+  nodeEnv: string,
+  forwardedProtoHeader: string | string[] | undefined,
+  requestPath: string
+): boolean {
+  if (nodeEnv !== "production" || requestPath === "/api/v1/health") {
+    return false;
+  }
+  const rawProto = Array.isArray(forwardedProtoHeader)
+    ? forwardedProtoHeader[0]
+    : forwardedProtoHeader;
+  return typeof rawProto === "string" && rawProto.split(",")[0]?.trim().toLowerCase() === "http";
+}
+
+/**
  * Builds and configures the Express application instance.
  * Preserves raw request body on Stripe webhook routes for signature verification.
  */
@@ -34,7 +52,28 @@ export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  app.use(
+    helmet({
+      hsts:
+        env.NODE_ENV === "production"
+          ? { maxAge: 31536000, includeSubDomains: true }
+          : false,
+    })
+  );
+
+  app.use((req, _res, next) => {
+    if (
+      isPlainHttpInProduction(
+        env.NODE_ENV,
+        req.headers["x-forwarded-proto"],
+        req.path
+      )
+    ) {
+      next(new AppError(403, "HTTPS_REQUIRED", "HTTPS is required in production"));
+      return;
+    }
+    next();
+  });
 
   app.use(
     cors({
@@ -91,6 +130,7 @@ export function createApp(): Express {
   app.use("/api/v1/orders", proofsRouter);
   app.use("/api/v1/orders", orderCsvRouter);
   app.use("/api/v1/webhooks", webhooksRouter);
+  app.use("/api/v1/admin", adminOrdersRouter);
   app.use("/api/v1/admin", adminCatalogRouter);
   app.use("/api/v1/admin", adminProductionRouter);
 
